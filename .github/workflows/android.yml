@@ -1,0 +1,85 @@
+name: Android APK
+
+on:
+  push:
+    branches: [hex-dictation, main, master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # sdkmanager from the current cmdline-tools needs a modern JDK
+      - name: JDK 17 for the SDK tools
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install platforms, build tools, NDK, CMake
+        run: |
+          sdkmanager --install \
+            "platforms;android-28" \
+            "build-tools;28.0.3" \
+            "cmake;3.10.2.4988404" \
+            "ndk;21.4.7075529"
+
+      # AGP 4.2.2 / Gradle 6.9 build on JDK 11
+      - name: JDK 11 for Gradle
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '11'
+
+      - name: Build release APK
+        run: ./gradlew --no-daemon --stacktrace assembleRelease
+
+      - name: Sign APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.HEX_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.HEX_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.HEX_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.HEX_KEY_PASSWORD }}
+        run: |
+          set -e
+          UNSIGNED=$(find app/build/outputs/apk/release -name '*-unsigned.apk' | head -1)
+          echo "unsigned: $UNSIGNED"
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "HEX_KEYSTORE_BASE64 is not set; uploading the unsigned APK."
+            cp "$UNSIGNED" "hk-hex-${{ github.run_number }}-unsigned.apk"
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/keystore.jks"
+          "$ANDROID_HOME/build-tools/28.0.3/apksigner" sign \
+            --ks "$RUNNER_TEMP/keystore.jks" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass "pass:$KEYSTORE_PASSWORD" \
+            --key-pass "pass:$KEY_PASSWORD" \
+            --out "hk-hex-${{ github.run_number }}.apk" \
+            "$UNSIGNED"
+          "$ANDROID_HOME/build-tools/28.0.3/apksigner" verify --print-certs "hk-hex-${{ github.run_number }}.apk"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: hk-hex-apk
+          path: hk-hex-*.apk
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: hk-hex-*.apk
+          body: |
+            Hacker's Keyboard with the voice key wired to a local dictation app
+            (Hex). See README-hex.md for what changed and how to install it.

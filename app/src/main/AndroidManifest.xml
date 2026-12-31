@@ -32,6 +32,18 @@
             </intent-filter>
         </activity>
 
+        <!-- Invisible hand-off between the voice key and a local dictation app (Hex):
+             it starts the recognition activity for a result and passes the text back
+             to the keyboard, which types it into the focused field. -->
+        <activity android:name="DictationProxy"
+                android:exported="false"
+                android:taskAffinity=""
+                android:launchMode="singleTop"
+                android:excludeFromRecents="true"
+                android:theme="@android:style/Theme.Translucent.NoTitleBar"
+                android:windowSoftInputMode="stateUnchanged|adjustNothing"
+                android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode|density" />
+
         <activity android:name="LatinIMESettings" android:label="@string/english_ime_settings">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

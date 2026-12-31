@@ -88,6 +88,8 @@ public class LatinIME extends InputMethodService implements
         LatinKeyboardBaseView.OnKeyboardActionListener,
         SharedPreferences.OnSharedPreferenceChangeListener {
     private static final String TAG = "PCKeyboardIME";
+    private static final int DICTATION_COMMIT_ATTEMPTS = 20;
+    private static final long DICTATION_COMMIT_DELAY_MS = 150;
     private static final String NOTIFICATION_CHANNEL_ID = "PCKeyboard";
     private static final int NOTIFICATION_ONGOING_ID = 1001;
     static Map<Integer, String> ESC_SEQUENCES;
@@ -224,6 +226,10 @@ public class LatinIME extends InputMethodService implements
 
     public static final GlobalKeyboardSettings sKeyboardSettings = new GlobalKeyboardSettings(); 
     static LatinIME sInstance;
+
+    /** Text a dictation app returned, waiting for the field's input connection. */
+    private String mPendingDictation;
+    private int mPendingDictationAttempts;
     
     private int mHeightPortrait;
     private int mHeightLandscape;
@@ -765,6 +771,12 @@ public class LatinIME extends InputMethodService implements
         sKeyboardSettings.editorFieldId = attribute.fieldId;
         sKeyboardSettings.editorInputType = attribute.inputType;
 
+        // The dictation app hands focus back after sending its result; type it now that
+        // this field has an input connection again.
+        if (mPendingDictation != null) {
+            tryCommitDictation();
+        }
+
         //Log.i("PCKeyboard", "onStartInputView " + attribute + ", inputType= " + Integer.toHexString(attribute.inputType) + ", restarting=" + restarting);
         LatinKeyboardView inputView = mKeyboardSwitcher.getInputView();
         // In landscape mode, this method gets called without the input view
@@ -915,6 +927,76 @@ public class LatinIME extends InputMethodService implements
     private boolean shouldShowVoiceButton(EditorInfo attribute) {
         // TODO Auto-generated method stub
         return true;
+    }
+
+    /**
+     * Voice key: hands the request to a locally installed dictation app (Hex) through
+     * {@link DictationProxy}. The bundled voiceimeutils path stays as a fallback for
+     * phones where Google's voice IME is the only recognizer.
+     */
+    private void startDictation() {
+        if (DictationProxy.findDictationActivity(this) != null) {
+            try {
+                Intent intent = new Intent(this, DictationProxy.class);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+                startActivity(intent);
+                return;
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Could not start the dictation proxy", e);
+            }
+        }
+        if (mVoiceRecognitionTrigger != null && mVoiceRecognitionTrigger.isInstalled()) {
+            mVoiceRecognitionTrigger.startVoiceRecognition();
+        }
+    }
+
+    /**
+     * Called by {@link DictationProxy} with the text a dictation app returned.
+     */
+    static void deliverDictation(String text) {
+        LatinIME instance = sInstance;
+        if (instance != null) {
+            instance.queueDictation(text);
+        }
+    }
+
+    private void queueDictation(String text) {
+        if (text == null || text.length() == 0) {
+            return;
+        }
+        mPendingDictation = text;
+        mPendingDictationAttempts = 0;
+        tryCommitDictation();
+    }
+
+    /**
+     * Types the pending dictation into the focused field. The dictation app hands the
+     * keyboard back a moment after sending its result, so the input connection can be
+     * null for a while; retry instead of dropping the text.
+     */
+    private void tryCommitDictation() {
+        final String text = mPendingDictation;
+        if (text == null) {
+            return;
+        }
+        InputConnection ic = getCurrentInputConnection();
+        if (ic != null) {
+            ic.commitText(text, 1);
+            mPendingDictation = null;
+            return;
+        }
+        if (mPendingDictationAttempts++ >= DICTATION_COMMIT_ATTEMPTS) {
+            Log.w(TAG, "Dropped dictation result: no input connection");
+            mPendingDictation = null;
+            return;
+        }
+        mHandler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                tryCommitDictation();
+            }
+        }, DICTATION_COMMIT_DELAY_MS);
     }
 
     private void checkReCorrectionOnStart() {
@@ -2007,10 +2089,7 @@ public class LatinIME extends InputMethodService implements
             toggleLanguage(false, false);
             break;
         case LatinKeyboardView.KEYCODE_VOICE:
-            if (mVoiceRecognitionTrigger.isInstalled()) {
-                mVoiceRecognitionTrigger.startVoiceRecognition();
-            }
-            //startListening(false /* was a button press, was not a swipe */);
+            startDictation();
             break;
         case 9 /* Tab */:
             if (processMultiKey(primaryCode)) {
