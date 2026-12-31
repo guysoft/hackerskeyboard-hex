@@ -1,3 +1,7 @@
+# Copy this file to .github/workflows/android.yml to enable CI builds.
+# Pushing a workflow file needs a GitHub token with the `workflow` scope
+# (`gh auth refresh -s workflow`); the APK in the release was built with the
+# Termux script in ../README-hex.md instead.
 name: Android APK
 
 on:
