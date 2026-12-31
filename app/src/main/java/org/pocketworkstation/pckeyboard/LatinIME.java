@@ -40,6 +40,7 @@ import android.media.AudioManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.Message;
 import android.os.SystemClock;
 import android.os.Vibrator;
@@ -226,6 +227,7 @@ public class LatinIME extends InputMethodService implements
 
     public static final GlobalKeyboardSettings sKeyboardSettings = new GlobalKeyboardSettings(); 
     static LatinIME sInstance;
+    private static final Handler sMainHandler = new Handler(Looper.getMainLooper());
 
     /** Text a dictation app returned, waiting for the field's input connection. */
     private String mPendingDictation;
@@ -951,44 +953,35 @@ public class LatinIME extends InputMethodService implements
         }
     }
 
-    /**
-     * Long press on the microphone key: which dictation app to use. A plain tap always
-     * uses the on-device app (Hex) when it is installed.
-     */
-    private void showDictationMenu() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setCancelable(true);
-        builder.setTitle(R.string.dictation_menu_title);
-        builder.setItems(new CharSequence[] {
-                getString(R.string.dictation_menu_hex),
-                getString(R.string.dictation_menu_google) },
-                new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface di, int position) {
-                        di.dismiss();
-                        if (position == 0) {
-                            startDictation();
-                        } else {
-                            startGoogleDictation();
-                        }
-                    }
-                });
-        AlertDialog dialog = builder.create();
-        Window window = dialog.getWindow();
-        WindowManager.LayoutParams lp = window.getAttributes();
-        lp.token = mKeyboardSwitcher.getInputView().getWindowToken();
-        lp.type = WindowManager.LayoutParams.TYPE_APPLICATION_ATTACHED_DIALOG;
-        window.setAttributes(lp);
-        window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
-        dialog.show();
-    }
-
     /** Google's voice typing: the bundled voiceimeutils switches to Google's voice IME. */
     private void startGoogleDictation() {
+        Log.i(TAG, "startGoogleDictation: trigger=" + (mVoiceRecognitionTrigger != null)
+                + " installed=" + (mVoiceRecognitionTrigger != null
+                        && mVoiceRecognitionTrigger.isInstalled()));
         if (mVoiceRecognitionTrigger != null && mVoiceRecognitionTrigger.isInstalled()) {
             mVoiceRecognitionTrigger.startVoiceRecognition();
         } else {
             Toast.makeText(this, R.string.dictation_google_missing, Toast.LENGTH_SHORT).show();
         }
+    }
+
+    /** Debug hook for {@link DictationProxy}'s --ez debug_google. */
+    static void requestGoogleDictation() {
+        final Runnable[] task = new Runnable[1];
+        task[0] = new Runnable() {
+            private int attempts;
+
+            @Override
+            public void run() {
+                LatinIME instance = sInstance;
+                if (instance != null) {
+                    instance.startGoogleDictation();
+                } else if (attempts++ < 25) {
+                    sMainHandler.postDelayed(task[0], 200);
+                }
+            }
+        };
+        sMainHandler.postDelayed(task[0], 200);
     }
 
     /**
@@ -1028,7 +1021,7 @@ public class LatinIME extends InputMethodService implements
         // type once the input view is ours again, or when there is no view at all
         // (a field that never showed the keyboard).
         boolean ready = ic != null && isInputViewShown();
-        Log.i(TAG, "tryCommitDictation: attempt=" + mPendingDictationAttempts
+        Log.d(TAG, "tryCommitDictation: attempt=" + mPendingDictationAttempts
                 + " ic=" + (ic != null) + " shown=" + isInputViewShown() + " ready=" + ready);
         if (ready) {
             ic.commitText(text, 1);
@@ -2140,8 +2133,8 @@ public class LatinIME extends InputMethodService implements
         case LatinKeyboardView.KEYCODE_VOICE:
             startDictation();
             break;
-        case LatinKeyboardView.KEYCODE_VOICE_MENU:
-            showDictationMenu();
+        case LatinKeyboardView.KEYCODE_VOICE_GOOGLE:
+            startGoogleDictation();
             break;
         case 9 /* Tab */:
             if (processMultiKey(primaryCode)) {

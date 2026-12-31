@@ -23,9 +23,10 @@ Upstream's voice key cannot work with any non-Google recognizer:
 | File | Change |
 |---|---|
 | `app/src/main/java/…/DictationProxy.java` | New. Invisible activity that finds an installed dictation provider (package prefix `ly.anoma.hex`, so both `ly.anoma.hex` and `ly.anoma.hex.preview` work), starts it with `startActivityForResult`, and hands the returned text to the keyboard. |
-| `app/src/main/java/…/LatinIME.java` | `KEYCODE_VOICE` calls `startDictation()` (proxy first, old trigger as fallback). Adds `deliverDictation()` / `queueDictation()` / `tryCommitDictation()`, which type the text into the focused field, but only once the input view is ours again, retrying for up to ~6 s. Also `showDictationMenu()` / `startGoogleDictation()`. |
-| `app/src/main/java/…/LatinKeyboardView.java` | Long press on the microphone key sends `KEYCODE_VOICE_MENU` instead of the single-key popup, so the keyboard can offer a chooser. |
-| `app/src/main/res/values/strings.xml` | Strings for the chooser (*Dictate with* → *Anomaly Hex (on this phone)* / *Google voice typing*). |
+| `app/src/main/java/…/LatinIME.java` | `KEYCODE_VOICE` calls `startDictation()` (proxy first, old trigger as fallback). Adds `deliverDictation()` / `queueDictation()` / `tryCommitDictation()`, which type the text into the focused field, but only once the input view is ours again, retrying for up to ~6 s. Also `startGoogleDictation()` for the popup's Google key. |
+| `app/src/main/java/…/LatinKeyboardView.java` | Adds `KEYCODE_VOICE_GOOGLE` (-107) for the popup key. |
+| `app/src/main/res/xml/popup_mic.xml` | The microphone key's long-press popup is now two keys: **G** (Google voice typing) and the **microphone** (Hex). The settings key it used to share the popup with is its own key on both the letters and symbols rows. |
+| `app/src/main/res/values/keycodes.xml` | `key_voice_google` = -107. |
 | `app/src/main/AndroidManifest.xml` | Registers `DictationProxy` (translucent, not exported, own task, excluded from recents). |
 | `build.gradle`, `app/build.gradle` | AGP 4.2.2 + Gradle 6.9, `mavenCentral()` instead of `jcenter()`, compileSdk 28, NDK 21.4, version `v1.41.1-hex` (versionCode 1041002). |
 | `.github/workflows/android.yml` | Builds and (with secrets) signs the APK, publishes a Release on `v*` tags. |
@@ -44,9 +45,9 @@ enabled once:
 Then press this keyboard's mic key (on the `?123` page), speak, and tap ✓. The text is
 typed into whatever field is focused.
 
-**Two providers:** a tap on the mic key dictates with Hex. A **long press** opens a
-*Dictate with* menu — *Anomaly Hex (on this phone)* or *Google voice typing* — so the
-Google path stays one press away without giving up the local one.
+**Two providers:** a tap on the mic key dictates with Hex. **Long-press** the mic (or
+the `123` key that shows it) and the little popup offers two keys: **G** for Google
+voice typing and the **microphone** for Hex. Slide to either one and lift.
 
 ## Build
 

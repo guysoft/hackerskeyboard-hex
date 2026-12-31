@@ -28,9 +28,10 @@
     <Row
         android:rowEdgeFlags="top|bottom"
     >
+        <!-- The settings key has its own key on the keyboard; this slot is Google. -->
         <Key
-            android:codes="@integer/key_settings"
-            android:keyIcon="@drawable/sym_keyboard_settings"
+            android:codes="@integer/key_voice_google"
+            android:keyLabel="G"
             android:keyEdgeFlags="left" />
         <Key
             android:codes="@integer/key_voice"

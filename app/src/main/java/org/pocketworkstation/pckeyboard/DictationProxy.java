@@ -84,6 +84,12 @@ public class DictationProxy extends Activity {
         // without a microphone, e.g.
         //   adb shell am start -n org.pocketworkstation.pckeyboard/.DictationProxy \
         //       --es debug_text "hello"
+        if (getIntent() != null && getIntent().getBooleanExtra("debug_google", false)) {
+            Log.i(TAG, "debug google");
+            LatinIME.requestGoogleDictation();
+            finish();
+            return;
+        }
         String debugText = getIntent() == null ? null
                 : getIntent().getStringExtra("debug_text");
         if (debugText != null) {
