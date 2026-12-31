@@ -80,6 +80,18 @@ public class DictationProxy extends Activity {
         if (savedInstanceState != null || isFinishing()) {
             return;
         }
+        // Debug hook (this activity is not exported): lets the commit path be exercised
+        // without a microphone, e.g.
+        //   adb shell am start -n org.pocketworkstation.pckeyboard/.DictationProxy \
+        //       --es debug_text "hello"
+        String debugText = getIntent() == null ? null
+                : getIntent().getStringExtra("debug_text");
+        if (debugText != null) {
+            Log.i(TAG, "debug text: " + debugText);
+            LatinIME.deliverDictation(debugText);
+            finish();
+            return;
+        }
         ComponentName target = findDictationActivity(this);
         if (target == null) {
             finish();
@@ -102,11 +114,15 @@ public class DictationProxy extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == REQUEST_CODE_DICTATION) {
+            Log.i(TAG, "dictation returned: resultCode=" + resultCode + " data=" + data);
             if (resultCode == RESULT_OK && data != null) {
                 ArrayList<String> results = data.getStringArrayListExtra(
                         RecognizerIntent.EXTRA_RESULTS);
                 if (results != null && !results.isEmpty()) {
+                    Log.i(TAG, "dictation text: " + results.get(0));
                     LatinIME.deliverDictation(results.get(0));
+                } else {
+                    Log.w(TAG, "dictation returned no EXTRA_RESULTS");
                 }
             }
             finish();

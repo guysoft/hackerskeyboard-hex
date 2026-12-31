@@ -88,7 +88,7 @@ public class LatinIME extends InputMethodService implements
         LatinKeyboardBaseView.OnKeyboardActionListener,
         SharedPreferences.OnSharedPreferenceChangeListener {
     private static final String TAG = "PCKeyboardIME";
-    private static final int DICTATION_COMMIT_ATTEMPTS = 20;
+    private static final int DICTATION_COMMIT_ATTEMPTS = 40;
     private static final long DICTATION_COMMIT_DELAY_MS = 150;
     private static final String NOTIFICATION_CHANNEL_ID = "PCKeyboard";
     private static final int NOTIFICATION_ONGOING_ID = 1001;
@@ -952,10 +952,52 @@ public class LatinIME extends InputMethodService implements
     }
 
     /**
+     * Long press on the microphone key: which dictation app to use. A plain tap always
+     * uses the on-device app (Hex) when it is installed.
+     */
+    private void showDictationMenu() {
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        builder.setCancelable(true);
+        builder.setTitle(R.string.dictation_menu_title);
+        builder.setItems(new CharSequence[] {
+                getString(R.string.dictation_menu_hex),
+                getString(R.string.dictation_menu_google) },
+                new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface di, int position) {
+                        di.dismiss();
+                        if (position == 0) {
+                            startDictation();
+                        } else {
+                            startGoogleDictation();
+                        }
+                    }
+                });
+        AlertDialog dialog = builder.create();
+        Window window = dialog.getWindow();
+        WindowManager.LayoutParams lp = window.getAttributes();
+        lp.token = mKeyboardSwitcher.getInputView().getWindowToken();
+        lp.type = WindowManager.LayoutParams.TYPE_APPLICATION_ATTACHED_DIALOG;
+        window.setAttributes(lp);
+        window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+        dialog.show();
+    }
+
+    /** Google's voice typing: the bundled voiceimeutils switches to Google's voice IME. */
+    private void startGoogleDictation() {
+        if (mVoiceRecognitionTrigger != null && mVoiceRecognitionTrigger.isInstalled()) {
+            mVoiceRecognitionTrigger.startVoiceRecognition();
+        } else {
+            Toast.makeText(this, R.string.dictation_google_missing, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /**
      * Called by {@link DictationProxy} with the text a dictation app returned.
      */
     static void deliverDictation(String text) {
         LatinIME instance = sInstance;
+        Log.i(TAG, "deliverDictation: instance=" + (instance != null)
+                + " length=" + (text == null ? -1 : text.length()));
         if (instance != null) {
             instance.queueDictation(text);
         }
@@ -981,7 +1023,14 @@ public class LatinIME extends InputMethodService implements
             return;
         }
         InputConnection ic = getCurrentInputConnection();
-        if (ic != null) {
+        // While the dictation app holds the keyboard, this instance still hands out the
+        // old (dead) connection for the field; committing there loses the text. Only
+        // type once the input view is ours again, or when there is no view at all
+        // (a field that never showed the keyboard).
+        boolean ready = ic != null && isInputViewShown();
+        Log.i(TAG, "tryCommitDictation: attempt=" + mPendingDictationAttempts
+                + " ic=" + (ic != null) + " shown=" + isInputViewShown() + " ready=" + ready);
+        if (ready) {
             ic.commitText(text, 1);
             mPendingDictation = null;
             return;
@@ -2090,6 +2139,9 @@ public class LatinIME extends InputMethodService implements
             break;
         case LatinKeyboardView.KEYCODE_VOICE:
             startDictation();
+            break;
+        case LatinKeyboardView.KEYCODE_VOICE_MENU:
+            showDictationMenu();
             break;
         case 9 /* Tab */:
             if (processMultiKey(primaryCode)) {

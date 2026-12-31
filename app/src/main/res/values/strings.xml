@@ -678,4 +678,10 @@
     <string name="notification_channel_name">Hacker\'s Keyboard</string>
     <string name="notification_channel_description">Hacker\'s Keyboard</string>
     <string name="notification_action_settings">Settings</string>
+
+    <!-- Dictation chooser (long press on the microphone key) -->
+    <string name="dictation_menu_title">Dictate with</string>
+    <string name="dictation_menu_hex">Anomaly Hex (on this phone)</string>
+    <string name="dictation_menu_google">Google voice typing</string>
+    <string name="dictation_google_missing">Google voice typing is not installed</string>
 </resources>
